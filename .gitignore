@@ -1,0 +1,41 @@
+# --- Go build artifacts ---
+/weather-cli
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Coverage / profiling
+coverage.*
+*.coverprofile
+*.prof
+
+# Go workspace (local only)
+go.work
+go.work.sum
+
+# Vendor (uncomment if you don't commit dependencies)
+# /vendor/
+
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+
+# Local app config (written by config.Save). See config.example.yaml
+/config.yaml
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# --- OS ---
+.DS_Store
+Thumbs.db
