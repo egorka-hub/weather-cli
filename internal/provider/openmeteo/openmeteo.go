@@ -61,6 +61,7 @@ type Client struct {
 const geocodingURL = "https://geocoding-api.open-meteo.com/v1/search"
 const forecastURL = "https://api.open-meteo.com/v1/forecast"
 const forecastTimeLayout = "2006-01-02T15:04"
+const forecastDateLayout = "2006-01-02"
 
 var currentVars = []string{
 	"temperature_2m",
@@ -205,6 +206,44 @@ func (c *Client) GetToday(ctx context.Context, city string) (domain.Today, error
 		PrecipitationMm:  r.Precipitation,
 		UpdatedAt:        updatedAt,
 	}, nil
+}
+
+func (c *Client) GetHourly(ctx context.Context, city string, hours int) ([]domain.HourlyEntry, error) {
+	_, lat, lon, err := c.geocode(ctx, city)
+	if err != nil {
+		return nil, err
+	}
+
+	days := (hours + 23) / 24
+
+	resp, err := c.forecast(ctx, lat, lon, days)
+	if err != nil {
+		return nil, err
+	}
+
+	r := resp.Hourly
+
+	var entries []domain.HourlyEntry
+
+	for i, t := range r.Time {
+		if i == hours {
+			break
+		}
+
+		parsed, err := time.Parse(forecastTimeLayout, t)
+		if err != nil {
+			return nil, fmt.Errorf("parse hourly time: %w", err)
+		}
+
+		entries = append(entries, domain.HourlyEntry{
+			Time:         parsed,
+			TemperatureC: r.Temperature[i],
+			POPPercent:   int(r.PrecipitationProbability[i]),
+			WindSpeedMS:  r.WindSpeed[i],
+		})
+	}
+
+	return entries, nil
 }
 
 func weatherCodeToText(code int) string {
