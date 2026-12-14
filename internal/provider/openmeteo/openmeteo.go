@@ -1,6 +1,7 @@
 package openmeteo
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -22,8 +23,44 @@ type geocodingResponse struct {
 	} `json:"results"`
 }
 
+type forecastResp struct {
+	Current struct {
+		Time          string  `json:"time"`
+		Temperature   float64 `json:"temperature_2m"`
+		FeelsLike     float64 `json:"apparent_temperature"`
+		WeatherCode   int     `json:"weather_code"`
+		WindSpeed     float64 `json:"wind_speed_10m"`
+		WindDirection int     `json:"wind_direction_10m"`
+		Humidity      int     `json:"relative_humidity_2m"`
+		Pressure      float64 `json:"pressure_msl"`
+		Visibility    float64 `json:"visibility"`
+		Precipitation float64 `json:"precipitation"`
+	} `json:"current"`
+
+	Daily struct {
+		Time                        []string  `json:"time"`
+		WeatherCode                 []int     `json:"weather_code"`
+		TemperatureMin              []float64 `json:"temperature_2m_min"`
+		TemperatureMax              []float64 `json:"temperature_2m_max"`
+		PrecipitationProbabilityMax []float64 `json:"precipitation_probability_max"`
+		WindSpeedMax                []float64 `json:"wind_speed_10m_max"`
+	} `json:"daily"`
+
+	Hourly struct {
+		Time                     []string  `json:"time"`
+		Temperature              []float64 `json:"temperature_2m"`
+		PrecipitationProbability []float64 `json:"precipitation_probability"`
+		WindSpeed                []float64 `json:"wind_speed_10m"`
+	} `json:"hourly"`
+}
+
+type Client struct {
+	HTTPClient *http.Client
+}
+
 const geocodingURL = "https://geocoding-api.open-meteo.com/v1/search"
 const forecastURL = "https://api.open-meteo.com/v1/forecast"
+const forecastTimeLayout = "2006-01-02T15:04"
 
 var currentVars = []string{
 	"temperature_2m",
@@ -37,24 +74,29 @@ var currentVars = []string{
 	"precipitation",
 }
 
-const forecastTimeLayout = "2006-01-02T15:04"
-
-type forecastResponse struct {
-	Current struct {
-		Time          string  `json:"time"`
-		Temperature   float64 `json:"temperature_2m"`
-		FeelsLike     float64 `json:"apparent_temperature"`
-		WeatherCode   int     `json:"weather_code"`
-		WindSpeed     float64 `json:"wind_speed_10m"`
-		WindDirection int     `json:"wind_direction_10m"`
-		Humidity      int     `json:"relative_humidity_2m"`
-		Pressure      float64 `json:"pressure_msl"`
-		Visibility    float64 `json:"visibility"`
-		Precipitation float64 `json:"precipitation"`
-	} `json:"current"`
+var hourlyVars = []string{
+	"temperature_2m",
+	"precipitation_probability",
+	"wind_speed_10m",
 }
 
-func geocode(city string) (name string, lat, lon float64, err error) {
+var dailyVars = []string{
+	"weather_code",
+	"temperature_2m_min",
+	"temperature_2m_max",
+	"precipitation_probability_max",
+	"wind_speed_10m_max",
+}
+
+func NewClient() *Client {
+	return &Client{
+		HTTPClient: &http.Client{
+			Timeout: 5 * time.Second,
+		},
+	}
+}
+
+func (c *Client) geocode(ctx context.Context, city string) (name string, lat, lon float64, err error) {
 	params := url.Values{}
 	params.Set("name", city)
 	params.Set("count", "1")
@@ -62,7 +104,12 @@ func geocode(city string) (name string, lat, lon float64, err error) {
 
 	requestURL := geocodingURL + "?" + params.Encode()
 
-	resp, err := http.Get(requestURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return "", 0, 0, fmt.Errorf("create geocoding request: %w", err)
+	}
+
+	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		return "", 0, 0, fmt.Errorf("geocoding request: %w", err)
 	}
@@ -90,51 +137,41 @@ func geocode(city string) (name string, lat, lon float64, err error) {
 	return s, r.Lat, r.Lon, nil
 }
 
-func getCurrentWeather(lat, lon float64) (domain.Today, error) {
+func (c *Client) forecast(ctx context.Context, lat, lon float64, days int) (*forecastResp, error) {
 	params := url.Values{}
 	params.Set("latitude", fmt.Sprint(lat))
 	params.Set("longitude", fmt.Sprint(lon))
 	params.Set("current", strings.Join(currentVars, ","))
 	params.Set("wind_speed_unit", "ms")
+	params.Set("forecast_days", fmt.Sprint(days))
+	params.Set("hourly", strings.Join(hourlyVars, ","))
+	params.Set("daily", strings.Join(dailyVars, ","))
 
 	requestURL := forecastURL + "?" + params.Encode()
 
-	resp, err := http.Get(requestURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
-		return domain.Today{}, fmt.Errorf("current weather request: %w", err)
+		return nil, fmt.Errorf("forecast request: %w", err)
+	}
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("forecast request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return domain.Today{}, fmt.Errorf("current weather: unexpected status: %s", resp.Status)
+		return nil, fmt.Errorf("forecast: unexpected status: %s", resp.Status)
 	}
 
-	var data forecastResponse
+	var data forecastResp
 
 	err = json.NewDecoder(resp.Body).Decode(&data)
 	if err != nil {
-		return domain.Today{}, fmt.Errorf("current weather response: %w", err)
+		return nil, fmt.Errorf("forecast response: %w", err)
 	}
 
-	r := data.Current
-
-	updatedAt, err := time.Parse(forecastTimeLayout, r.Time)
-	if err != nil {
-		return domain.Today{}, fmt.Errorf("parse current weather time: %w", err)
-	}
-
-	return domain.Today{
-		TemperatureC:     r.Temperature,
-		FeelsLikeC:       r.FeelsLike,
-		Condition:        weatherCodeToText(r.WeatherCode),
-		WindSpeedMS:      r.WindSpeed,
-		WindDirectionDeg: r.WindDirection,
-		HumidityPercent:  r.Humidity,
-		PressureHPa:      int(math.Round(r.Pressure)),
-		VisibilityKm:     r.Visibility / 1000,
-		PrecipitationMm:  r.Precipitation,
-		UpdatedAt:        updatedAt,
-	}, nil
+	return &data, nil
 }
 
 func weatherCodeToText(code int) string {
@@ -168,4 +205,37 @@ func weatherCodeToText(code int) string {
 	default:
 		return "unknown"
 	}
+}
+
+func (c *Client) GetToday(ctx context.Context, city string) (domain.Today, error) {
+	name, lat, lon, err := c.geocode(ctx, city)
+	if err != nil {
+		return domain.Today{}, fmt.Errorf("geocode: %w", err)
+	}
+
+	resp, err := c.forecast(ctx, lat, lon, 1)
+	if err != nil {
+		return domain.Today{}, fmt.Errorf("forecast: %w", err)
+	}
+
+	r := resp.Current
+
+	updatedAt, err := time.Parse(forecastTimeLayout, r.Time)
+	if err != nil {
+		return domain.Today{}, fmt.Errorf("parse forecast time: %w", err)
+	}
+
+	return domain.Today{
+		City:             name,
+		TemperatureC:     r.Temperature,
+		FeelsLikeC:       r.FeelsLike,
+		Condition:        weatherCodeToText(r.WeatherCode),
+		WindSpeedMS:      r.WindSpeed,
+		WindDirectionDeg: r.WindDirection,
+		HumidityPercent:  r.Humidity,
+		PressureHPa:      int(math.Round(r.Pressure)),
+		VisibilityKm:     r.Visibility / 1000,
+		PrecipitationMm:  r.Precipitation,
+		UpdatedAt:        updatedAt,
+	}, nil
 }
