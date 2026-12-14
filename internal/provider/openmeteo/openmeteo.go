@@ -13,7 +13,7 @@ import (
 	"github.com/egorka-hub/weather-cli/internal/domain"
 )
 
-type geocodingResponse struct {
+type geocodingResp struct {
 	Results []struct {
 		Name    string  `json:"name"`
 		Region  string  `json:"admin1"`
@@ -119,7 +119,7 @@ func (c *Client) geocode(ctx context.Context, city string) (name string, lat, lo
 		return "", 0, 0, fmt.Errorf("geocoding: unexpected status: %s", resp.Status)
 	}
 
-	var data geocodingResponse
+	var data geocodingResp
 
 	err = json.NewDecoder(resp.Body).Decode(&data)
 	if err != nil {
@@ -174,6 +174,39 @@ func (c *Client) forecast(ctx context.Context, lat, lon float64, days int) (*for
 	return &data, nil
 }
 
+func (c *Client) GetToday(ctx context.Context, city string) (domain.Today, error) {
+	name, lat, lon, err := c.geocode(ctx, city)
+	if err != nil {
+		return domain.Today{}, err
+	}
+
+	resp, err := c.forecast(ctx, lat, lon, 1)
+	if err != nil {
+		return domain.Today{}, err
+	}
+
+	r := resp.Current
+
+	updatedAt, err := time.Parse(forecastTimeLayout, r.Time)
+	if err != nil {
+		return domain.Today{}, fmt.Errorf("parse forecast time: %w", err)
+	}
+
+	return domain.Today{
+		City:             name,
+		TemperatureC:     r.Temperature,
+		FeelsLikeC:       r.FeelsLike,
+		Condition:        weatherCodeToText(r.WeatherCode),
+		WindSpeedMS:      r.WindSpeed,
+		WindDirectionDeg: r.WindDirection,
+		HumidityPercent:  r.Humidity,
+		PressureHPa:      int(math.Round(r.Pressure)),
+		VisibilityKm:     r.Visibility / 1000,
+		PrecipitationMm:  r.Precipitation,
+		UpdatedAt:        updatedAt,
+	}, nil
+}
+
 func weatherCodeToText(code int) string {
 	switch code {
 	case 0:
@@ -205,37 +238,4 @@ func weatherCodeToText(code int) string {
 	default:
 		return "unknown"
 	}
-}
-
-func (c *Client) GetToday(ctx context.Context, city string) (domain.Today, error) {
-	name, lat, lon, err := c.geocode(ctx, city)
-	if err != nil {
-		return domain.Today{}, fmt.Errorf("geocode: %w", err)
-	}
-
-	resp, err := c.forecast(ctx, lat, lon, 1)
-	if err != nil {
-		return domain.Today{}, fmt.Errorf("forecast: %w", err)
-	}
-
-	r := resp.Current
-
-	updatedAt, err := time.Parse(forecastTimeLayout, r.Time)
-	if err != nil {
-		return domain.Today{}, fmt.Errorf("parse forecast time: %w", err)
-	}
-
-	return domain.Today{
-		City:             name,
-		TemperatureC:     r.Temperature,
-		FeelsLikeC:       r.FeelsLike,
-		Condition:        weatherCodeToText(r.WeatherCode),
-		WindSpeedMS:      r.WindSpeed,
-		WindDirectionDeg: r.WindDirection,
-		HumidityPercent:  r.Humidity,
-		PressureHPa:      int(math.Round(r.Pressure)),
-		VisibilityKm:     r.Visibility / 1000,
-		PrecipitationMm:  r.Precipitation,
-		UpdatedAt:        updatedAt,
-	}, nil
 }
