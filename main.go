@@ -10,8 +10,12 @@ import (
 	"github.com/egorka-hub/weather-cli/internal/provider/openmeteo"
 )
 
-func main() {
+const (
+	forecastHours = 6
+	forecastDays  = 7
+)
 
+func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -34,4 +38,28 @@ func main() {
 	fmt.Printf("Condition: %s\n", today.Condition)
 	fmt.Printf("Wind: %.1f m/s at %d°\n", today.WindSpeedMS, today.WindDirectionDeg)
 	fmt.Printf("Humidity: %d%%\n", today.HumidityPercent)
+
+	hourly, err := client.GetHourly(ctx, cfg.DefaultCity, forecastHours)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("\nHourly forecast (%s, %d hours):\n", cfg.DefaultCity, forecastHours)
+	for _, h := range hourly {
+		fmt.Printf("  %s  %.1f°C  precip %d%%  wind %.1f m/s\n",
+			h.Time.Format("15:04"), h.TemperatureC, h.POPPercent, h.WindSpeedMS)
+	}
+
+	daily, err := client.GetDaily(ctx, cfg.DefaultCity, forecastDays)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("\nDaily forecast (%s, %d days):\n", cfg.DefaultCity, forecastDays)
+	for _, d := range daily {
+		fmt.Printf("  %s  %.1f°C - %.1f°C  %-21s  precip %d%%\n",
+			d.Date.Format("Jan 02"), d.TempMinC, d.TempMaxC, d.Condition, d.POPPercent)
+	}
 }

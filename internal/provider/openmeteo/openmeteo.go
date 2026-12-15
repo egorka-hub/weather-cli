@@ -147,6 +147,7 @@ func (c *Client) forecast(ctx context.Context, lat, lon float64, days int) (*for
 	params.Set("forecast_days", fmt.Sprint(days))
 	params.Set("hourly", strings.Join(hourlyVars, ","))
 	params.Set("daily", strings.Join(dailyVars, ","))
+	params.Set("timezone", "auto")
 
 	requestURL := forecastURL + "?" + params.Encode()
 
@@ -188,7 +189,7 @@ func (c *Client) GetToday(ctx context.Context, city string) (domain.Today, error
 
 	r := resp.Current
 
-	updatedAt, err := time.Parse(forecastTimeLayout, r.Time)
+	updatedAt, err := parseForecastTime(r.Time)
 	if err != nil {
 		return domain.Today{}, fmt.Errorf("parse forecast time: %w", err)
 	}
@@ -230,7 +231,7 @@ func (c *Client) GetHourly(ctx context.Context, city string, hours int) ([]domai
 			break
 		}
 
-		parsed, err := time.Parse(forecastTimeLayout, t)
+		parsed, err := parseForecastTime(t)
 		if err != nil {
 			return nil, fmt.Errorf("parse hourly time: %w", err)
 		}
@@ -244,6 +245,57 @@ func (c *Client) GetHourly(ctx context.Context, city string, hours int) ([]domai
 	}
 
 	return entries, nil
+}
+
+func (c *Client) GetDaily(ctx context.Context, city string, days int) ([]domain.DailyEntry, error) {
+	_, lat, lon, err := c.geocode(ctx, city)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := c.forecast(ctx, lat, lon, days)
+	if err != nil {
+		return nil, err
+	}
+
+	r := resp.Daily
+
+	var entries []domain.DailyEntry
+
+	for i, t := range r.Time {
+		if i == days {
+			break
+		}
+
+		parsed, err := parseForecastTime(t)
+		if err != nil {
+			return nil, fmt.Errorf("parse daily: %w", err)
+		}
+
+		entries = append(entries, domain.DailyEntry{
+			Date:        parsed,
+			TempMinC:    r.TemperatureMin[i],
+			TempMaxC:    r.TemperatureMax[i],
+			POPPercent:  int(r.PrecipitationProbabilityMax[i]),
+			WindSpeedMS: r.WindSpeedMax[i],
+			Condition:   weatherCodeToText(r.WeatherCode[i]),
+		})
+	}
+
+	return entries, nil
+}
+
+func parseForecastTime(s string) (time.Time, error) {
+	layouts := []string{forecastTimeLayout, forecastDateLayout}
+
+	for _, layout := range layouts {
+		t, err := time.Parse(layout, s)
+		if err == nil {
+			return t, nil
+		}
+	}
+
+	return time.Time{}, fmt.Errorf("unknown time format: %q", s)
 }
 
 func weatherCodeToText(code int) string {
