@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/egorka-hub/weather-cli/internal/cache"
 	"github.com/egorka-hub/weather-cli/internal/config"
 	"github.com/egorka-hub/weather-cli/internal/provider/openmeteo"
 )
@@ -20,6 +21,21 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
+	}
+
+	c := cache.New()
+	c.Set("today:Moscow", "Sunny, 20°C", 5*time.Second)
+
+	value, fetchedAt, ok := c.Get("today:Moscow")
+	if ok {
+		fmt.Printf("Cached: %v (fetched %v ago)\n", value, time.Since(fetchedAt))
+	}
+
+	time.Sleep(6 * time.Second)
+
+	_, _, ok = c.Get("today:Moscow")
+	if !ok {
+		fmt.Println("Cache expired — need fresh data")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
