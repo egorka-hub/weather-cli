@@ -1,6 +1,9 @@
 package cache
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 type entry struct {
 	value     any
@@ -9,7 +12,8 @@ type entry struct {
 }
 
 type TTLCache struct {
-	m map[string]entry
+	m  map[string]entry
+	mu sync.RWMutex
 }
 
 func New() *TTLCache {
@@ -17,15 +21,27 @@ func New() *TTLCache {
 }
 
 func (c *TTLCache) Get(key string) (value any, fetchedAt time.Time, ok bool) {
+	c.mu.RLock()
 	e, ok := c.m[key]
+	c.mu.RUnlock()
 
 	if !ok {
 		return nil, time.Time{}, false
 	}
 
 	if !time.Now().Before(e.expiresAt) {
-		delete(c.m, key)
-		return nil, time.Time{}, false
+		c.mu.Lock()
+		defer c.mu.Unlock()
+
+		e, ok = c.m[key]
+		if !ok {
+			return nil, time.Time{}, false
+		}
+
+		if !time.Now().Before(e.expiresAt) {
+			delete(c.m, key)
+			return nil, time.Time{}, false
+		}
 	}
 
 	return e.value, e.fetchedAt, true
@@ -34,6 +50,8 @@ func (c *TTLCache) Get(key string) (value any, fetchedAt time.Time, ok bool) {
 func (c *TTLCache) Set(key string, value any, ttl time.Duration) {
 	now := time.Now()
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.m[key] = entry{
 		value:     value,
 		expiresAt: now.Add(ttl),

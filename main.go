@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/egorka-hub/weather-cli/internal/cache"
@@ -24,19 +25,23 @@ func main() {
 	}
 
 	c := cache.New()
-	c.Set("today:Moscow", "Sunny, 20°C", 5*time.Second)
 
-	value, fetchedAt, ok := c.Get("today:Moscow")
-	if ok {
-		fmt.Printf("Cached: %v (fetched %v ago)\n", value, time.Since(fetchedAt))
+	var wg sync.WaitGroup
+
+	for i := range 10 {
+		wg.Go(func() {
+			c.Set("today:Moscow", i, time.Minute)
+		})
 	}
 
-	time.Sleep(6 * time.Second)
-
-	_, _, ok = c.Get("today:Moscow")
-	if !ok {
-		fmt.Println("Cache expired — need fresh data")
+	for range 5 {
+		wg.Go(func() {
+			c.Get("today:Moscow")
+		})
 	}
+
+	wg.Wait()
+	fmt.Println("10 writers + 5 readers: OK")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
