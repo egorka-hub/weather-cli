@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/egorka-hub/weather-cli/internal/cache"
 	"github.com/egorka-hub/weather-cli/internal/config"
 	"github.com/egorka-hub/weather-cli/internal/provider/openmeteo"
+	"github.com/egorka-hub/weather-cli/internal/retry"
 )
 
 const (
@@ -42,6 +44,23 @@ func main() {
 
 	wg.Wait()
 	fmt.Println("10 writers + 5 readers: OK")
+
+	attempt := 0
+	err = retry.Do(context.Background(), 3, 250*time.Millisecond, func() error {
+		attempt++
+		if attempt < 3 {
+			err := errors.New("temporary failure")
+			fmt.Printf("Attempt %d: %v\n", attempt, err)
+			return err
+		}
+		fmt.Printf("Attempt %d: success!\n", attempt)
+		return nil
+	})
+	if err != nil {
+		fmt.Printf("Error: %v (after %d attempts)\n", err, attempt)
+	} else {
+		fmt.Println("Result: OK")
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egorka-hub/weather-cli/internal/domain"
+	"github.com/egorka-hub/weather-cli/internal/retry"
 )
 
 type geocodingResp struct {
@@ -110,7 +111,12 @@ func (c *Client) geocode(ctx context.Context, city string) (name string, lat, lo
 		return "", 0, 0, fmt.Errorf("create geocoding request: %w", err)
 	}
 
-	resp, err := c.HTTPClient.Do(req)
+	var resp *http.Response
+
+	err = retry.Do(ctx, 3, 250*time.Millisecond, func() error {
+		resp, err = c.HTTPClient.Do(req)
+		return err
+	})
 	if err != nil {
 		return "", 0, 0, fmt.Errorf("geocoding request: %w", err)
 	}
@@ -156,7 +162,12 @@ func (c *Client) forecast(ctx context.Context, lat, lon float64, days int) (*for
 		return nil, fmt.Errorf("forecast request: %w", err)
 	}
 
-	resp, err := c.HTTPClient.Do(req)
+	var resp *http.Response
+
+	err = retry.Do(ctx, 3, 250*time.Millisecond, func() error {
+		resp, err = c.HTTPClient.Do(req)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("forecast request: %w", err)
 	}
