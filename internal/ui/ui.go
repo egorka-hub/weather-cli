@@ -120,3 +120,39 @@ func RenderMenu() string {
 
 	return line + "\n" + items + "\n"
 }
+
+func RenderHourly(list []domain.HourlyEntry) string {
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "  %-8s | %6s | %7s | %9s\n", "Время", "t°C", "Осадки", "Ветер м/с")
+	fmt.Fprintf(&b, "  %s+%s+%s+%s\n",
+		strings.Repeat("-", 9), strings.Repeat("-", 8), strings.Repeat("-", 9), strings.Repeat("-", 10))
+
+	for _, e := range list {
+		temp := colorTemp(e.TemperatureC, fmt.Sprintf("%6.1f", e.TemperatureC))
+		fmt.Fprintf(&b, "  %-8s | %s | %6d%% | %9.1f\n", e.Time.Format("15:04"), temp, e.POPPercent, e.WindSpeedMS)
+	}
+
+	return b.String()
+}
+
+func RenderDaily(list []domain.DailyEntry) string {
+	var b strings.Builder
+
+	fmt.Fprintf(&b, "  %-8s | %2s | %6s | %6s | %7s\n", "Дата", "", "Мин°C", "Макс°C", "Осадки")
+	fmt.Fprintf(&b, "  %s+%s+%s+%s+%s\n",
+		strings.Repeat("-", 9), strings.Repeat("-", 4), strings.Repeat("-", 8), strings.Repeat("-", 8), strings.Repeat("-", 8))
+
+	for _, e := range list {
+		icon := iconForCondition(e.Condition)
+		if icon == "" {
+			icon = "  "
+		}
+
+		tempMin := colorTemp(e.TempMinC, fmt.Sprintf("%6.1f", e.TempMinC))
+		tempMax := colorTemp(e.TempMaxC, fmt.Sprintf("%6.1f", e.TempMaxC))
+		fmt.Fprintf(&b, "  %-8s | %s | %s | %s | %6d%%\n", e.Date.Format("02 Jan"), icon, tempMin, tempMax, e.POPPercent)
+	}
+
+	return b.String()
+}

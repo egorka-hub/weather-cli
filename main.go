@@ -12,6 +12,7 @@ import (
 	"github.com/egorka-hub/weather-cli/internal/config"
 	"github.com/egorka-hub/weather-cli/internal/provider/openmeteo"
 	"github.com/egorka-hub/weather-cli/internal/retry"
+	"github.com/egorka-hub/weather-cli/internal/ui"
 )
 
 const (
@@ -85,11 +86,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Printf("\nHourly forecast (%s, %d hours):\n", cfg.DefaultCity, forecastHours)
-	for _, h := range hourly {
-		fmt.Printf("  %s  %.1f°C  precip %d%%  wind %.1f m/s\n",
-			h.Time.Format("15:04"), h.TemperatureC, h.POPPercent, h.WindSpeedMS)
-	}
+	fmt.Printf("\nПочасовой прогноз (%d часов):\n", forecastHours)
+	fmt.Print(ui.RenderHourly(hourly))
 
 	daily, err := client.GetDaily(ctx, cfg.DefaultCity, forecastDays)
 	if err != nil {
@@ -97,9 +95,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Printf("\nDaily forecast (%s, %d days):\n", cfg.DefaultCity, forecastDays)
-	for _, d := range daily {
-		fmt.Printf("  %s  %.1f°C - %.1f°C  %-21s  precip %d%%\n",
-			d.Date.Format("Jan 02"), d.TempMinC, d.TempMaxC, d.Condition, d.POPPercent)
-	}
+	fmt.Println("\nПрогноз на неделю:")
+	fmt.Print(ui.RenderDaily(daily))
 }
