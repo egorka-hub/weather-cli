@@ -1,5 +1,5 @@
 # --- Go build artifacts ---
-/weather-cli
+/weathercli
 /bin/
 /dist/
 *.exe
@@ -39,4 +39,3 @@ go.work.sum
 # --- OS ---
 .DS_Store
 Thumbs.db
-/weathercli
