@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egorka-hub/weather-cli/internal/domain"
+	"github.com/egorka-hub/weather-cli/internal/provider"
 	"github.com/egorka-hub/weather-cli/internal/retry"
 )
 
@@ -134,7 +135,7 @@ func (c *Client) geocode(ctx context.Context, city string) (name string, lat, lo
 	}
 
 	if len(data.Results) == 0 {
-		return "", 0, 0, fmt.Errorf("city not found: %s", city)
+		return "", 0, 0, fmt.Errorf("%w: %s", provider.ErrCityNotFound, city)
 	}
 
 	r := data.Results[0]
@@ -226,7 +227,6 @@ func (c *Client) GetHourly(ctx context.Context, city string, hours int) ([]domai
 		return nil, err
 	}
 
-	// +1 день: ответ начинается с полуночи, и вечером часов одного дня не хватит.
 	days := (hours+23)/24 + 1
 
 	resp, err := c.forecast(ctx, lat, lon, days)
@@ -234,7 +234,6 @@ func (c *Client) GetHourly(ctx context.Context, city string, hours int) ([]domai
 		return nil, err
 	}
 
-	// Current.Time приходит в часовом поясе города, как и Hourly.Time.
 	now, err := parseForecastTime(resp.Current.Time)
 	if err != nil {
 		return nil, fmt.Errorf("parse current time: %w", err)

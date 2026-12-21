@@ -2,9 +2,12 @@ package provider
 
 import (
 	"context"
+	"errors"
 
 	"github.com/egorka-hub/weather-cli/internal/domain"
 )
+
+var ErrCityNotFound = errors.New("city not found")
 
 type WeatherProvider interface {
 	GetToday(ctx context.Context, city string) (domain.Today, error)
