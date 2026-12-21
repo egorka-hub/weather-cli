@@ -226,25 +226,37 @@ func (c *Client) GetHourly(ctx context.Context, city string, hours int) ([]domai
 		return nil, err
 	}
 
-	days := (hours + 23) / 24
+	// +1 день: ответ начинается с полуночи, и вечером часов одного дня не хватит.
+	days := (hours+23)/24 + 1
 
 	resp, err := c.forecast(ctx, lat, lon, days)
 	if err != nil {
 		return nil, err
 	}
 
+	// Current.Time приходит в часовом поясе города, как и Hourly.Time.
+	now, err := parseForecastTime(resp.Current.Time)
+	if err != nil {
+		return nil, fmt.Errorf("parse current time: %w", err)
+	}
+	currentHour := now.Truncate(time.Hour)
+
 	r := resp.Hourly
 
 	var entries []domain.HourlyEntry
 
 	for i, t := range r.Time {
-		if i == hours {
+		if len(entries) == hours {
 			break
 		}
 
 		parsed, err := parseForecastTime(t)
 		if err != nil {
 			return nil, fmt.Errorf("parse hourly time: %w", err)
+		}
+
+		if parsed.Before(currentHour) {
+			continue
 		}
 
 		entries = append(entries, domain.HourlyEntry{
